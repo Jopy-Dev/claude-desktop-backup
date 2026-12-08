@@ -33,7 +33,7 @@ function Read-YesNo([string]$Question, [bool]$Default = $false) {
 function Show-Status {
     $backups = @(Get-BackupFiles)
     $sign = Get-SignInState
-    $running = (Get-ClaudeProcesses).Count -gt 0
+    $running = @(Get-ClaudeProcesses).Count -gt 0
     Write-Host ''
     Write-Host "  Claude Desktop Backup Manager $script:ToolVersion" -ForegroundColor White
     Write-Host '  ------------------------------------------------------------'

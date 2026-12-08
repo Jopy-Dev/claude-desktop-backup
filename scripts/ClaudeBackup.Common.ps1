@@ -307,6 +307,8 @@ function Get-StrippedJsonBytes([string]$Path, [string[]]$Keys) {
 }
 
 # Claude Desktop (MSIX) and any claude.exe started from its data folder or a terminal.
+# PowerShell unrolls the array a function returns, so "none" arrives as $null: callers must
+# wrap the call in @(...) before using .Count (Set-StrictMode rejects $null.Count).
 function Get-ClaudeProcesses {
     @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
         $_.ProcessName -ieq 'claude' -or
@@ -315,7 +317,7 @@ function Get-ClaudeProcesses {
 }
 
 function Assert-ClaudeClosed([switch]$AllowRunning) {
-    $procs = Get-ClaudeProcesses
+    $procs = @(Get-ClaudeProcesses)
     if ($procs.Count -eq 0) { return $true }
     if ($AllowRunning) {
         Write-Warn2 "Claude is running ($($procs.Count) processes). Files it has locked are skipped and listed."
