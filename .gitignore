@@ -1,0 +1,7 @@
+# Backups and their history stay on this PC (or in your private online repository), never in git.
+backups/
+*.zip
+*.zip.partial
+*.zip.[0-9][0-9][0-9]
+# Personal online-backup setting.
+cloud.json
