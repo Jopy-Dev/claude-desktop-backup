@@ -452,6 +452,99 @@ GitHub limits (docs.github.com, "About releases", verified 2026-12): each file i
 
 Backups never contain your login (section 5.1). They do contain your instructions, settings, project memory and Claude Code conversations. Conversations can include anything you or Claude typed or read during a session, such as file contents or keys you pasted. A private repository is visible only to you and to the people you invite, but it is stored on GitHub's servers. Upload only what you are comfortable storing there.
 
+### 11.5 Parts of the online workflow
+
+| Piece | Role |
+|---|---|
+| GitHub CLI (`gh`) | Talks to GitHub with your own sign-in. The script never sees a password or token |
+| Private repository `<your-login>/claude-desktop-backup-files` | Online storage. Each backup is one GitHub Release with the zip attached |
+| `scripts\ClaudeCloud.ps1` | Online functions: check, set up, upload, list, download |
+| `cloud.json` (optional) | `{ "repo": "owner/name" }` to use another repository |
+| `backups\history.jsonl` | Records `Upload`, `Download` and `Online setup` results for the status line |
+
+```text
+This PC (backups\*.zip)  ──upload──►  private GitHub repository (Releases)
+                         ◄─download─
+```
+
+### 11.6 Readiness check
+
+This check runs before every online action:
+
+1. Is `gh` installed? If not: "GitHub CLI (gh) is not installed".
+2. Is `gh` signed in? If not: "not signed in to GitHub CLI (run: gh auth login)".
+3. Which repository? `cloud.json` if it exists, otherwise `<your GitHub login>/claude-desktop-backup-files`.
+4. Does the repository exist? If not: "not found (menu option 6 creates it)".
+5. Is it private? If not, every online action is refused. Backups never go to a public repository.
+
+The menu status line shows the result, for example `Online backups: 2 in <your-login>/claude-desktop-backup-files (private)`, or the reason it is not ready.
+
+### 11.7 Setup workflow (menu 6)
+
+1. If `gh` is missing, it shows `winget install --id GitHub.cli --exact`.
+2. If `gh` is not signed in, it tells you to run `gh auth login` in a terminal. You type your GitHub details there yourself.
+3. If the repository is missing, it asks "Create the PRIVATE GitHub repository ...? [Y/n]".
+4. It creates the repository as private, with a README, because GitHub needs at least one commit before it can hold releases.
+5. It runs the readiness check again and records `Online setup OK`.
+
+### 11.8 Upload workflow
+
+Start it from menu `1` (Backup, answer Y to the upload question) or from menu `5` (pick older backups, or `A` for all).
+
+1. Run the readiness check.
+2. Check the file name. Only zips made by this tool are accepted (`claude-backup_<date-time>_<label>.zip`).
+3. If a release with that name exists, report "already online" and skip.
+4. Compute the zip's SHA-256 fingerprint and size.
+5. Split if needed: a zip of 1900 MB or more is cut into `.001`, `.002`, ... parts in a temporary folder, because GitHub allows files under 2 GiB.
+6. Create the release: the tag and title are the zip name, the files are attached, and the release notes record `sha256`, `size` and `parts`.
+7. Check after upload: read the release back from GitHub and confirm the total size and number of parts. A mismatch is reported as an incomplete online copy.
+8. Delete the temporary parts and record `Upload OK`.
+
+If the upload fails after a backup, the backup stays safe on this PC and the status line shows `Upload FAILED`.
+
+### 11.9 Listing
+
+Restore, menu `5` and the status line read the releases whose name starts with `claude-backup_`, with each one's size, number of parts and recorded fingerprint, newest first.
+
+### 11.10 Restore from online (menu 2)
+
+1. The backup list combines this PC and the private repository:
+
+```text
+  [ 1] claude-backup_20261210-091500_manual.zip  (893.1 MB)  [this PC + online]
+  [ 2] claude-backup_20261209-180200_manual.zip  (891.7 MB)  [online]
+  [ 3] claude-backup_20261208-115529_test.zip    (890.4 MB)  [this PC]
+```
+
+2. A `[this PC]` or `[this PC + online]` choice uses the zip on this PC. Nothing is downloaded.
+3. An `[online]` choice is downloaded first:
+   - It checks that the drive has enough free space.
+   - It downloads all parts into a temporary folder.
+   - It checks the number of parts and joins them into one zip.
+   - It compares the SHA-256 fingerprint with the one recorded at upload. On a mismatch it stops: "Nothing was restored."
+   - It moves the zip into `backups\` and records `Download OK`.
+4. The normal restore continues (section 7): check every file in the zip, choose everything or some parts, type `RESTORE`, make the safety backup, apply.
+
+### 11.11 Online safety summary
+
+| Risk | Protection |
+|---|---|
+| A backup ends up in a public place | The repository must be private; checked before every action |
+| GitHub sign-in exposed | `gh` handles the sign-in; the script never reads a token |
+| Account login inside a backup | Backups never contain login data (section 5.1) |
+| Broken or partial upload | Size and number of parts are checked after the upload |
+| Corrupted download | Fingerprint check before the zip is used, then every file in the zip is checked |
+| Files above GitHub's 2 GiB limit | Split into 1900 MB parts and joined on download |
+| Uploading the same backup twice | A backup that is already online is skipped |
+
+### 11.12 Where online backups live
+
+| Item | Location |
+|---|---|
+| Backups on this PC | `backups\` next to `Claude-Backup-Manager.cmd` |
+| Online backups | `https://github.com/<your-login>/claude-desktop-backup-files`, Releases page |
+| Delete an online backup | On GitHub: Releases, delete the release and its tag |
+
 ## 12. License and credit
 
 This project is created by Mark Jommer and licensed under the [Apache License 2.0](LICENSE).
