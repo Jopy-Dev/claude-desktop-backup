@@ -87,7 +87,8 @@ function New-CloudRepo {
 # Online backups, newest first: Tag, Name, Size, Parts, Sha256, Created.
 function Get-CloudBackups {
     $s = Assert-CloudReady
-    $jq = '.[] | select(.tag_name | startswith("claude-backup_")) | {tag: .tag_name, created: .created_at, body: (.body // ""), assets: [.assets[] | {name: .name, size: .size}]} | tojson'
+    # Drafts are unfinished uploads (gh publishes the release only after every file is uploaded).
+    $jq = '.[] | select(.draft | not) | select(.tag_name | startswith("claude-backup_")) | {tag: .tag_name, created: .created_at, body: (.body // ""), assets: [.assets[] | {name: .name, size: .size}]} | tojson'
     $r = Invoke-Gh @('api', "repos/$($s.Repo)/releases?per_page=100", '--paginate', '--jq', $jq)
     if ($r.Code -ne 0) { throw "Could not list online backups: $($r.Err)" }
     $list = foreach ($line in $r.Out) {
@@ -109,6 +110,13 @@ function Publish-CloudBackup([string]$ZipPath) {
     $tag = [System.IO.Path]::GetFileNameWithoutExtension($name)
     if ($tag -notmatch '^claude-backup_[0-9]{8}-[0-9]{6}_[A-Za-z0-9._-]+$') { throw "Not a backup file of this tool: $name" }
     if (@(Get-CloudBackups | Where-Object Tag -eq $tag).Count -gt 0) { Write-Ok "$name is already online."; return }
+    # A draft with this tag is a leftover of an interrupted upload: remove it so the upload can start again.
+    $d = Invoke-Gh @('api', "repos/$($s.Repo)/releases?per_page=100", '--paginate', '--jq', ".[] | select(.draft and .tag_name == `"$tag`") | .id")
+    foreach ($id in @($d.Out | Where-Object { "$_".Trim() })) {
+        $del = Invoke-Gh @('api', '-X', 'DELETE', "repos/$($s.Repo)/releases/$("$id".Trim())")
+        if ($del.Code -ne 0) { throw "Could not remove the unfinished upload of $name`: $($del.Err)" }
+        Write-Info "Removed an unfinished earlier upload of $name."
+    }
     $size = (Get-Item -LiteralPath $ZipPath).Length
     $sha = (Get-FileHash -LiteralPath $ZipPath -Algorithm SHA256).Hash
     $files = @($ZipPath)
